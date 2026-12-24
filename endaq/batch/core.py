@@ -45,12 +45,19 @@ def _make_psd(ch_data_cache: analyzer.CalcCache, fstart=None, bins_per_octave=No
         return None
 
     if bins_per_octave is not None:
-        df_psd = calc_psd.to_octave(
-            df_psd,
-            fstart=(fstart or 1),
-            octave_bins=bins_per_octave,
-            agg=np.mean,
-        )
+        # Note: empty octave bins (common at low frequencies) are kept as NaN,
+        # i.e. "no data", rather than 0; `np.mean` warns about them, which only
+        # repeats the "empty frequency bins" warning that `to_jagged` emits
+        with warnings.catch_warnings(), np.errstate(invalid="ignore"):
+            warnings.filterwarnings(
+                "ignore", "Mean of empty slice", category=RuntimeWarning
+            )
+            df_psd = calc_psd.to_octave(
+                df_psd,
+                fstart=(fstart or 1),
+                octave_bins=bins_per_octave,
+                agg=np.mean,
+            )
 
     df_psd["Resultant"] = np.sum(df_psd.to_numpy(), axis=1)
     df_psd = df_psd * analyzer.MPS2_TO_G ** 2  # (m/s^2)^2/Hz -> g^2/Hz

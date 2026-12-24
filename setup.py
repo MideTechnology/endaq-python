@@ -38,7 +38,9 @@ INSTALL_REQUIRES = [
     ]
 
 TEST_REQUIRES = [
-    "hypothesis==6.41.0",
+    # Note: Hypothesis 6.168.5 is the last release to support Python 3.10
+    'hypothesis==6.170.33; python_version>="3.11"',
+    'hypothesis==6.168.5; python_version<"3.11"',
     "pytest",
     "pytest-cov",
     "pytest-xdist[psutil]",

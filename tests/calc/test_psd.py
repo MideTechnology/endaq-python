@@ -57,7 +57,8 @@ def test_welch_parseval(df):
 @pytest.mark.parametrize(
     "agg1, agg2",
     [
-        ("mean", lambda x, axis=-1: np.nan_to_num(np.mean(x, axis=axis))),
+        # Note: empty bins have a mean of zero (`np.mean` warns and returns NaN)
+        ("mean", lambda x, axis=-1: np.sum(x, axis=axis) / max(x.shape[axis], 1)),
         ("sum", np.sum),
     ],
 )

@@ -130,12 +130,13 @@ def test_get_nmea_measurement(junk, ide_doc):
     sentences = nmea.get_nmea_sentences(ide_doc)
     testsingledf = nmea.get_nmea_measurement(sentences, measure.SPEED, 8)
     testfulldf = nmea.get_nmea_measurement(sentences, measure.ANY, 8)
-    # the below *ARE* tests
-    # need approx because float stuff, need dict conversion because pandas isn't supported
-    _ = testsingledoc.to_dict("list") == pytest.approx(singledf.to_dict("list"))
-    _ = testfulldoc.to_dict("list") == pytest.approx(fulldf.to_dict("list"))
-    _ = testsingledf.to_dict("list") == pytest.approx(singledf.to_dict("list"))
-    _ = testfulldf.to_dict("list") == pytest.approx(fulldf.to_dict("list"))
+    # Note: coordinates are compared to ~0.1 m (1e-6 degrees); the default relative
+    # tolerance (1e-5) would accept ~50 m on a latitude of 42 degrees
+    compare = dict(rtol=0, atol=1e-6)
+    pandas.testing.assert_frame_equal(testsingledoc, singledf, **compare)
+    pandas.testing.assert_frame_equal(testfulldoc, fulldf, **compare)
+    pandas.testing.assert_frame_equal(testsingledf, singledf, **compare)
+    pandas.testing.assert_frame_equal(testfulldf, fulldf, **compare)
 
 
 

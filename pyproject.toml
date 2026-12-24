@@ -57,4 +57,4 @@
   [tool.pytest]
     [tool.pytest.ini_options]
       required_plugins=["pytest-cov"]
-      testpaths=[""]
+      testpaths=["tests"]

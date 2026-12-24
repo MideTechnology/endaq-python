@@ -21,6 +21,14 @@ from endaq.calc import integrate
     ).map(lambda array: pd.DataFrame(array, index=0.2 * np.arange(20))),
     zero=hyp_st.sampled_from(["start", "mean", "median"]),
 )
+# A large value followed by tiny ones: round-off exceeds a fixed tolerance
+@hyp.example(
+    df=pd.DataFrame(
+        np.concatenate([[[655360.0, 3.73e-11]], np.full((19, 2), 3.73e-11)]),
+        index=0.2 * np.arange(20),
+    ),
+    zero="start",
+)
 def test_integrate(df, zero):
     """Test `_integrate` via differentiation."""
     dt = endaq.calc.sample_spacing(df)
@@ -28,7 +36,10 @@ def test_integrate(df, zero):
     # Ensure derivative looks correct
     calc_result = integrate._integrate(df, zero)
     expt_result_diff = 0.5 * dt * (df.to_numpy()[:-1] + df.to_numpy()[1:])
-    assert np.diff(calc_result.to_numpy(), axis=0) == pytest.approx(expt_result_diff)
+    # Note: differentiating a cumulative sum loses the precision of its *largest*
+    # partial sums, so the absolute tolerance must scale with the whole signal
+    atol = 1e-12 + 1e-14 * dt * df.abs().sum().max()
+    assert np.diff(calc_result.to_numpy(), axis=0) == pytest.approx(expt_result_diff, abs=atol)
 
     # Ensure offset results in zero-mean data
     # Note: symbols cannot be directly tested, since scalar factors are floats

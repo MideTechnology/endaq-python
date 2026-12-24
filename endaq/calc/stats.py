@@ -637,6 +637,16 @@ def rolling_rms(
 
         df.rolling(window_len).apply(endaq.calc.stats.rms)
 
+    .. note::
+
+        For speed, the squared values are summed with a running sum, which
+        adds each new sample and subtracts each old one. On data with an
+        extreme range, the small values of a window that closely follows a
+        vastly larger value can be lost (e.g. an RMS of 0 instead of 0.7 for
+        the window ``[1, 0]`` just after a sample of 1e16). Use
+        ``df.rolling(window_len).apply(endaq.calc.stats.rms)`` for exact
+        results on such data.
+
     :param df: the input data
     :param window_len: the length of the rolling window
     :param args: the positional arguments to pass into ``df.rolling().mean``
@@ -650,4 +660,5 @@ def rolling_rms(
         - `Pandas Rolling Standard Deviation method <https://pandas.pydata.org/pandas-docs/stable/reference/api/pandas.core.window.rolling.Rolling.std.html>`_
           - similar to this function, but first removes the windowed mean before squaring
     """
-    return df.pow(2).rolling(window_len).mean(*args, **kwargs).apply(np.sqrt, raw=True)
+    # Note: `np.sqrt` works on both types; `.apply(np.sqrt, raw=True)` fails on a Series
+    return np.sqrt(df.pow(2).rolling(window_len).mean(*args, **kwargs))

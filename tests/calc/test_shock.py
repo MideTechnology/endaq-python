@@ -387,6 +387,17 @@ def test_eq_static_accel_phase(freq, damp):
         [(False, False), (False, True), (True, False)]
     ),
 )
+# Near-critical damping used to request terabytes of padding
+@hyp.example(
+    df_accel=pd.DataFrame(
+        np.concatenate([np.ones((40, 2)), np.zeros((40, 2))]),
+        index=np.arange(80) * 1e-4,
+    ),
+    freq=1.0,
+    damp=0.9999999999999998,
+    mode="srs",
+    aggregate_axes_two_sided=(False, False),
+)
 def test_pseudo_velocity_zero_padding(
     df_accel, freq, damp, mode, aggregate_axes_two_sided
 ):
@@ -422,6 +433,13 @@ def test_pseudo_velocity_zero_padding(
             pd.testing.assert_frame_equal(calc_result[i], calc_result_padded[i])
     else:
         pd.testing.assert_frame_equal(calc_result, calc_result_padded)
+
+
+@pytest.mark.parametrize("damp", [1.0, 1.5])
+def test_shock_spectrum_invalid_damp(damp):
+    df_accel = pd.DataFrame(np.ones((40, 2)), index=np.arange(40) * 1e-4)
+    with pytest.raises(ValueError, match="damping coefficient"):
+        shock.shock_spectrum(df_accel, [1.0], damp=damp)
 
 
 @hyp.given(

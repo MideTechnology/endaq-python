@@ -66,7 +66,8 @@ def format_timedelta(val: typing.Union[int, float, datetime.datetime, datetime.t
         if isinstance(val, datetime.timedelta):
             td = pd.Timedelta(val)
         else:
-            td = pd.Timedelta(microseconds=val)
+            # Note: `unit` avoids NumPy's deprecated 'generic' timedelta unit
+            td = pd.Timedelta(val, unit="us")
 
         # NOTE: `components` attr only exists in pandas `Timedelta`
         c = td.components
