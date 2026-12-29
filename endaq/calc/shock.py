@@ -456,6 +456,8 @@ def shock_spectrum(
         freqs = utils.logfreqs(accel, init_freq=init_freq, bins_per_octave=bins_per_octave)
     if two_sided and aggregate_axes:
         raise ValueError("cannot enable both options `two_sided` and `aggregate_axes`")
+    if damp >= 1:
+        raise ValueError(f"damping coefficient must be less than 1 (got {damp})")
     freqs = np.asarray(freqs)
     if freqs.ndim != 1:
         raise ValueError("target frequencies must be in a 1D-array")
@@ -506,9 +508,11 @@ def shock_spectrum(
         dtype=np.float64,
     )
 
-    T_padding = 1 / (
-        freqs.min() * np.sqrt(1 - damp ** 2)
-    )  # uses lowest damped frequency
+    # The padding lasts one period of the lowest damped frequency. That period
+    # diverges as `damp` approaches 1, so it is capped at 20 *natural* periods;
+    # the cap only applies for damp > 0.998, where the response has long since
+    # decayed by then (by a factor of about exp(-2π * 20) = 1e-55).
+    T_padding = 1 / (freqs.min() * max(np.sqrt(1 - damp ** 2), 1 / 20))
     if not two_sided:
         T_padding /= 2
 

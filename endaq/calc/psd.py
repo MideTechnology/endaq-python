@@ -153,7 +153,8 @@ def to_jagged(
 
     :param df: the returned values from :py:func:`endaq.calc.psd.welch`
     :param freq_splits: the boundaries of the frequency bins; must be strictly
-        increasing
+        increasing; each bin includes its lower bound and excludes its upper
+        bound, except the last bin, which includes both (as `np.histogram`)
     :param agg: the method for aggregating values into bins; `'mean'` preserves
         the PSD's area-under-the-curve, `'sum'` preserves the PSD's "energy"
     :return: a periodogram with the given frequency spacing
@@ -173,28 +174,37 @@ def to_jagged(
             RuntimeWarning,
         )
 
+    # Row indices of the bin boundaries; bin `i` spans rows
+    # `split_indices[i]:split_indices[i + 1]`
+    split_indices = np.searchsorted(df.index, freq_splits, side="left")
+    # The last bin includes its upper bound, as in `np.histogram`
+    split_indices[-1] = np.searchsorted(df.index, freq_splits[-1], side="right")
+    # Note: work on the array, not the DataFrame: `df[i:j]` is label-based on a
+    # float index, which would select frequencies instead of rows
+    values = df.to_numpy()
+
     if isinstance(agg, str):
         if agg not in ("sum", "mean"):
             raise ValueError(f'invalid aggregation mode "{agg}"')
 
-        # Reshape frequencies for histogram function
-        f_ndim = np.broadcast_to(df.index.to_numpy()[..., np.newaxis], df.shape)
+        # Sum each bin separately: `np.histogram` with weights uses a cumulative
+        # sum, where a large value (even outside the bins) erases small ones
+        counts = np.diff(split_indices)
+        nonempty = counts > 0
+        psd_jagged = np.zeros((len(counts), values.shape[1]))
+        if np.any(nonempty):
+            # Note: `reduceat` sums up to the next start, so it is only given
+            # the nonempty bins, and the rows past the last bin are dropped
+            psd_jagged[nonempty] = np.add.reduceat(
+                values[: split_indices[-1]], split_indices[:-1][nonempty], axis=0
+            )
 
-        # Calculate sum via histogram function
-        psd_jagged = _np_histogram_nd(f_ndim, bins=freq_splits, weights=df, axis=0)
-
-        # Adjust values for mean calculation
+        # Adjust values for mean calculation; empty bins have a mean of zero
         if agg == "mean":
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", category=RuntimeWarning)  # x/0
-
-                psd_jagged = np.nan_to_num(  # <- fix divisions by zero
-                    psd_jagged
-                    / np.histogram(df.index, bins=freq_splits)[0][..., np.newaxis]
-                )
+            psd_jagged[nonempty] /= counts[nonempty, np.newaxis]
 
     else:
-        psd_binned = np.split(df, np.searchsorted(df.index, freq_splits), axis=0)[1:-1]
+        psd_binned = np.split(values, split_indices, axis=0)[1:-1]
         psd_jagged = np.stack([agg(a, axis=0) for a in psd_binned], axis=0)
 
     return pd.DataFrame(

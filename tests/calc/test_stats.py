@@ -22,11 +22,26 @@ DISPLAY_PLOTS = False
         elements=hyp_st.floats(-1e20, 1e20),
     ).map(lambda array: pd.DataFrame(array, index=np.arange(40) * 1e-4)),
     window_len=hyp_st.integers(1, 40),
+    as_series=hyp_st.booleans(),
 )
-def test_rolling_rms(df, window_len):
+def test_rolling_rms(df, window_len, as_series):
+    if as_series:
+        # `rolling_rms` also accepts a single channel, e.g. `df["X"]`
+        df = df[0]
+
     calc_result = stats.rolling_rms(df, window_len)
     expt_result = df.rolling(window_len).apply(stats.rms)
-    pd.testing.assert_frame_equal(calc_result, expt_result)
+    assert type(calc_result) is type(df)
+    pd.testing.assert_index_equal(calc_result.index, expt_result.index)
+    if as_series:
+        assert calc_result.name == expt_result.name
+    else:
+        pd.testing.assert_index_equal(calc_result.columns, expt_result.columns)
+
+    # Note: a running sum loses precision relative to the largest squared value,
+    # so the squares are compared with an absolute tolerance on that scale
+    atol = 1e-14 * (df ** 2).max().max()
+    npt.assert_allclose(calc_result.to_numpy() ** 2, expt_result.to_numpy() ** 2, rtol=1e-7, atol=atol)
 
 @pytest.fixture
 def generate_time_dataframe():

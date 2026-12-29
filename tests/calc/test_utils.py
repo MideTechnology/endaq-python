@@ -20,7 +20,9 @@ def logfreq_input(draw):
     df = fs / n
 
     dframe = pd.DataFrame(np.zeros((n, 2)), index=dt * np.arange(n))
-    init_freq = draw(hyp_st.floats(df, fs / 2, exclude_max=True))
+    # Note: keep a tiny margin below Nyquist: there, `log2` rounds `init_freq`
+    # and `fs / 2` to the same value, and `logfreqs` may return no frequency
+    init_freq = draw(hyp_st.floats(df, fs / 2 * (1 - 1e-9)))
     bins_per_octave = draw(hyp_st.floats(0.1, 10))
 
     return dframe, init_freq, bins_per_octave
@@ -45,6 +47,30 @@ def test_logfreqs(input_vars):
     assert calc_result[0] == pytest.approx(init_freq)
     assert fs / 2 ** (1 + 1 / bins_per_octave) < calc_result[-1] < fs / 2
     np.testing.assert_allclose(np.diff(np.log2(calc_result)), 1 / bins_per_octave)
+
+
+def test_logfreqs_init_freq_at_nyquist():
+    """
+    Regression test: an `init_freq` one rounding step below Nyquist.
+
+    Found by Hypothesis in `test_logfreqs`: `log2` rounds `init_freq` and
+    `fs / 2` to the same value, so `logfreqs` returns no frequency, although
+    `init_freq < fs / 2`. Either result is acceptable this close to Nyquist,
+    but it must be a 1D array of at most `init_freq`, below Nyquist.
+    """
+    init_freq = 5.016817819399388e-08
+    dt = 9966477.117557755  # just below 1 / (2 * init_freq)
+    dframe = pd.DataFrame(np.zeros((40, 2)), index=dt * np.arange(40))
+    fs = 1 / utils.sample_spacing(dframe)
+    assert init_freq < fs / 2  # the case that made `test_logfreqs` fail
+
+    calc_result = utils.logfreqs(dframe, init_freq, bins_per_octave=1.0)
+
+    assert calc_result.ndim == 1
+    assert len(calc_result) <= 1
+    if len(calc_result) == 1:
+        assert calc_result[0] == pytest.approx(init_freq)
+        assert calc_result[0] < fs / 2
 
 
 @hyp.given(value=hyp_st.floats(1e-7, 1e7))

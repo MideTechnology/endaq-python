@@ -10,6 +10,22 @@ import scipy.signal
 from endaq.calc import utils
 
 
+def _tukey_window(n: int, alpha: float) -> np.ndarray:
+    """
+    Compute a symmetric Tukey window, robust to tiny values of `alpha`.
+
+    SciPy builds the window's trailing edge from ``-2 / alpha + ...``, which
+    loses all precision for ``alpha`` below ~1e-15 and overflows below ~1e-308
+    (returning NaN). Its leading edge has no such issue, so the trailing edge
+    is taken as the mirror image of the leading one.
+    """
+    with np.errstate(over="ignore", invalid="ignore"):
+        window = scipy.signal.windows.tukey(n, alpha=alpha)
+    half = (n + 1) // 2
+    window[n - half:] = window[:half][::-1]
+    return window
+
+
 def _get_filter_frequencies_type(low_cutoff, high_cutoff):
     """Get the filter type and cutoff frequency array."""
     cutoff_freqs: Union[float, Tuple[float, float]]
@@ -100,8 +116,7 @@ def butterworth(
         df = df.apply(functools.partial(scipy.signal.sosfiltfilt, sos_coeffs), axis=0)
 
     if tukey_percent > 0:
-        tukey_window = scipy.signal.windows.tukey(len(df.index), alpha=tukey_percent)
-        df = df.mul(tukey_window, axis="rows")
+        df = df.mul(_tukey_window(len(df.index), tukey_percent), axis="rows")
 
     return df
 
@@ -161,8 +176,7 @@ def bessel(
         df = df.apply(functools.partial(scipy.signal.sosfiltfilt, sos_coeffs), axis=0)
 
     if tukey_percent > 0:
-        tukey_window = scipy.signal.windows.tukey(len(df.index), alpha=tukey_percent)
-        df = df.mul(tukey_window, axis="rows")
+        df = df.mul(_tukey_window(len(df.index), tukey_percent), axis="rows")
 
     return df  
 
@@ -219,8 +233,7 @@ def cheby1(
         df = df.apply(functools.partial(scipy.signal.sosfiltfilt, sos_coeffs), axis=0)
 
     if tukey_percent > 0:
-        tukey_window = scipy.signal.windows.tukey(len(df.index), alpha=tukey_percent)
-        df = df.mul(tukey_window, axis="rows")
+        df = df.mul(_tukey_window(len(df.index), tukey_percent), axis="rows")
 
     return df
 
@@ -277,8 +290,7 @@ def cheby2(
         df = df.apply(functools.partial(scipy.signal.sosfiltfilt, sos_coeffs), axis=0)
 
     if tukey_percent > 0:
-        tukey_window = scipy.signal.windows.tukey(len(df.index), alpha=tukey_percent)
-        df = df.mul(tukey_window, axis="rows")
+        df = df.mul(_tukey_window(len(df.index), tukey_percent), axis="rows")
 
     return df           
 
@@ -338,8 +350,7 @@ def ellip(
         df = df.apply(functools.partial(scipy.signal.sosfiltfilt, sos_coeffs), axis=0)
 
     if tukey_percent > 0:
-        tukey_window = scipy.signal.windows.tukey(len(df.index), alpha=tukey_percent)
-        df = df.mul(tukey_window, axis="rows")
+        df = df.mul(_tukey_window(len(df.index), tukey_percent), axis="rows")
 
     return df            
 
